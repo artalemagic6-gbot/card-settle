@@ -1,16 +1,16 @@
 {
  "v": 2,
- "file": "staging-9d5ba3d9a10679bc.enc",
+ "file": "staging-ffa0445ecddec195.enc",
  "kdf": {
   "name": "PBKDF2",
   "hash": "SHA-256",
   "iterations": 100000,
-  "salt": "jlvlp6GbEz3nQllIl1WisA=="
+  "salt": "vX+Jjfs/3q8drbl9lJuB8w=="
  },
  "cipher": {
   "name": "AES-GCM",
   "length": 256,
-  "iv": "6+He+ENt70nacgGj",
+  "iv": "JniljqxqK5jtJpdm",
   "tag": "appended-16-bytes"
  },
  "cards": [
@@ -25,5 +25,5 @@
   "lotte",
   "bc"
  ],
- "generated": "2026-11-29T09:51:02.446Z"
+ "generated": "2026-12-11T09:46:08.737Z"
 }
