@@ -1,5 +1,7 @@
 const KEY="card-settle-pages-v2",OLD="card-settle-pages-v1";const $=s=>document.querySelector(s);const won=n=>Math.round(n||0).toLocaleString("ko-KR")+"원";
 let CFG,S,D,STG=null,view="settle",dirty=false;
+// Workbook upload times from the public staging meta. 최근 정리일 is derived from them, never from saved state.
+let UPLOADS=[];
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const clone=o=>JSON.parse(JSON.stringify(o));const now=()=>new Date().toISOString();
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -9,6 +11,7 @@ let categoryPickers=[],accountDialogTrigger=null,settleSort={key:null,dir:1};
 // --- gate ---
 async function decrypt(pass){
  const meta=await (await fetch("./data/staging/meta.json",{cache:"no-store"})).json();
+ UPLOADS=U.uploadHistory(meta&&meta.uploads);
  const encRes=await fetch("./data/staging/"+meta.file,{cache:"no-store"});
  if(!encRes.ok) throw new Error("내역 파일을 못 불러왔어요 ("+encRes.status+")");
  const enc=(await encRes.text()).trim();
@@ -59,6 +62,7 @@ function normalizeState(s){s.accounts=SM.normalizeAccounts(s.accounts,CFG.accoun
  s.cards=s.cards||{};for(const c of CFG.cards)if(!s.cards[c.id])s.cards[c.id]={used:0,cycleStart:now()};
  s.txs=s.txs||[];s.ledger=s.ledger||[];s.cycles=s.cycles||[];Object.assign(s,U.normalizedState(s));CS.migrate(s);return s}
 async function start(){CFG=await (await fetch("./data/config.json",{cache:"no-store"})).json();
+ try{const meta=await (await fetch("./data/staging/meta.json",{cache:"no-store"})).json();if(meta&&Array.isArray(meta.uploads))UPLOADS=U.uploadHistory(meta.uploads)}catch(_){}
  // Browser copy is read unchanged (no startup writes). With a server connection the confirmed server copy wins.
  const raw=localStorage.getItem(KEY);if(raw)S=JSON.parse(raw);else{const o=localStorage.getItem(OLD);S=o?migrate(JSON.parse(o)):blank()}
  normalizeState(S);D=draftOf(S);selected.clear();dirty=false;
@@ -209,7 +213,7 @@ function refreshSettleMeta(){
 }
 function settleView(){const a=D.acct;const cs=cardsOf(a);if(!cs.find(c=>c.id===D.cur))D.cur=cs[0].id;const c=CFG.cards.find(x=>x.id===D.cur);const r=calc(c.id),ar=accountCalcIn(D,a);
  const last=[...D.cycles].reverse().find(y=>y.card===c.id);
- return `<div class="account-choice"><div class="tabs">${CFG.accounts.map(x=>`<button data-acct="${x.id}" class="${x.id===a?"on":""}">${x.id==="other"?"기타":x.id}</button>`).join("")}</div><div class="cutoff"><span>최근 정리 <b id="cutoff-label">${U.cutoffLabel(D.lastReconciledAt)}</b></span><button type="button" id="cutoff-edit" class="subtle">일자 설정</button></div></div>
+ return `<div class="account-choice"><div class="tabs">${CFG.accounts.map(x=>`<button data-acct="${x.id}" class="${x.id===a?"on":""}">${x.id==="other"?"기타":x.id}</button>`).join("")}</div><div class="cutoff"><span>최근 정리 <b id="cutoff-label">${U.cutoffLabel(U.reconciledAt(UPLOADS))}</b></span></div></div>
  <div class="card account-card"><div class="row"><b>${esc(D.accounts[a].name)}</b><button id="account-settings" class="subtle settings-button" type="button">계좌 설정</button><span class="k">총 이용금액</span><span id="account-used" class="v">${won(ar.used)}</span><span class="k">계좌 입금금액</span><span id="account-deposit" class="v">${won(ar.deposit)}</span></div>
  <div class="row"><label class="k" for="bal">현재잔고</label><input id="bal" class="money-input" type="text" inputmode="decimal" value="${U.money(ar.balance)}" style="width:120px"><span class="k">계좌 입금필요</span><span id="account-need" class="v ${ar.need?"warn":"good"}">${won(ar.need)}</span></div>
  <details class="formula-hint"><summary>계산 기준</summary><span>계좌 입금금액 = 카드별 입금금액 합 + 안전여유금 · 입금필요 = 계좌 입금금액 − 현재잔고</span></details></div>
@@ -225,7 +229,7 @@ function ledgerView(){const L=[...S.ledger].sort((x,y)=>String(y.date).localeCom
  <div class="card row"><button id="exp">JSON 내보내기</button><button id="csv">CSV 내보내기</button></div>
  <div class="card"><table><tr><th>날짜</th><th>카드</th><th>원본이름</th><th>내역</th><th>금액</th><th>분류</th><th>메모</th><th>정산일</th></tr>${L.map(t=>`<tr data-color-category="${esc(t.category||"미분류")}"><td>${esc(t.date).slice(0,16)}</td><td>${esc(t.cardName)}${(()=>{const label=U.cardLabel(t,D);return label&&label!=="—"?`<br><span class="k">${esc(label)}</span>`:""})()}</td><td class="k">${esc(t.orig)}</td><td>${esc(t.label)}</td><td class="n">${won(t.amount)}</td><td>${esc(catName(t.category))}</td><td>${esc(t.note)}</td><td class="k">${esc(t.settledAt).slice(0,10)}</td></tr>`).join("")}</table></div>`}
 function historyView(){const cur=CFG.cards.map(c=>`<tr><td>${c.name}</td><td>현재</td><td class="n">${won(S.cards[c.id]?.used)}</td><td class="k">${esc(S.cards[c.id]?.cycleStart||"").slice(0,10)}~</td><td></td><td>${S.txs.filter(t=>t.card===c.id).length}</td></tr>`).join("");
- return `<div class="card"><h2>정리일 변경 기록</h2><p>현재 ${esc(U.cutoffLabel(D.lastReconciledAt))}</p>${(D.cutoffHistory||[]).slice().reverse().map(h=>`<p class="k">${esc(U.cutoffLabel(h.previous))} → ${esc(U.cutoffLabel(h.current))}</p>`).join("")}</div><div class="card"><table><tr><th>카드</th><th>회차</th><th>이용금액</th><th>기간</th><th>마감 계산값</th><th>남은 열린건</th></tr>${cur}
+ return `<div class="card"><h2>정리일 변경 기록</h2><p>현재 ${esc(U.cutoffLabel(U.reconciledAt(UPLOADS)))}</p><p class="k">카드내역 파일을 올린 시각으로 자동 기록돼요.</p>${(()=>{const t=U.reconciledTimeline(UPLOADS);return t.slice(1).map((v,i)=>`<p class="k">${esc(U.cutoffLabel(t[i]))} → ${esc(U.cutoffLabel(v))}</p>`).reverse().join("")})()}</div><div class="card"><table><tr><th>카드</th><th>회차</th><th>이용금액</th><th>기간</th><th>마감 계산값</th><th>남은 열린건</th></tr>${cur}
  ${[...S.cycles].reverse().map(y=>`<tr><td>${esc(y.cardName)}</td><td>과거</td><td class="n">${won(y.used)}</td><td class="k">${esc(y.start||"").slice(0,10)}~${esc(y.closedAt).slice(0,10)}</td><td class="n">${y.formulaVersion===3?`카드 입금 ${won(y.cardDeposit)}<br><span class="k">${esc(y.accountId)} 계좌 필요 ${won(y.accountNeed)}</span>`:`${won(y.need)}<br><span class="k">이전 방식 카드 필요액</span>`}</td><td>${y.openLeft}</td></tr>`).join("")}</table></div>`}
 function rulesView(){return `<div class="card"><div class="section-heading"><h2>분류 설정</h2><span class="k">색상 · 표시 순서 · 단축키</span></div><p class="k">위에서부터 1–9, a–z로 선택해요. 변경 후 상단 저장을 눌러주세요.</p>
  <div class="row"><input id="cn" placeholder="새 분류 이름" aria-label="새 분류 이름"><button id="cadd">분류 추가</button></div>
