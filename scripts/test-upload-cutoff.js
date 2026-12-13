@@ -15,7 +15,7 @@ assert.deepEqual(U.reconciledTimeline(H),[U.BASE_CUTOFF,H[0].uploadedAt,H[1].upl
 assert.equal(U.cutoffLabel(U.reconciledAt(H)),"12.11 18:44 (한국시간)");
 // Deployed meta carries only timestamps.
 const liveMeta=JSON.parse(fs.readFileSync(path.join(root,"docs/data/staging/meta.json"),"utf8"));
-assert.deepEqual(liveMeta.uploads,H);for(const u of liveMeta.uploads)assert.deepEqual(Object.keys(u),["uploadedAt"]);
+assert.deepEqual(liveMeta.uploads.slice(0,H.length),H,"earlier upload history is preserved");assert.ok(liveMeta.uploads.length>=H.length);assert.deepEqual(liveMeta.uploads.map(u=>u.uploadedAt),U.uploadHistory(liveMeta.uploads),"history is sorted and valid");for(const u of liveMeta.uploads)assert.deepEqual(Object.keys(u),["uploadedAt"]);
 
 async function boot({meta,local,remote}){
  const gh=FG.makeFakeGitHub();
